@@ -18,6 +18,16 @@ export type FolderPrestation = {
   id: string;
   name: string;
   iconUrl: string | null;
+  // Prix de la ligne : renvoyés au staff uniquement, par les backends qui
+  // exposent l'édition des prestations. Absents sinon.
+  productId?: string | null;
+  quantity?: number;
+  unitPriceTtc?: number | string;
+  supplementTtc?: number | string;
+  supplementLabel?: string | null;
+  totalTtc?: number | string;
+  /** Diagnostic au prix de la grille : son prix dépend du pack, pas de la ligne seule. */
+  isGridPriced?: boolean;
 };
 
 export type Folder = {
@@ -91,6 +101,16 @@ export type FolderInvoiceSummary = {
   url: string | null;
 };
 
+export type TransactionType = 'vente' | 'location' | 'travaux';
+export type OwnershipType = 'copropriete' | 'individuel';
+export type MissionType =
+  | 'diagnostic'
+  | 'audit'
+  | 'formation'
+  | 'conseil'
+  | 'custom_quote'
+  | 'other';
+
 export type FolderDetail = Folder & {
   clientPhone: string | null;
   clientAddress: string | null;
@@ -117,6 +137,35 @@ export type FolderDetail = Folder & {
   accessConditions?: string | null;
   notes?: string | null;
   clientComments?: string | null;
+  // Caractéristiques du bien et mission. Absents des backends antérieurs à
+  // l'édition étendue (prestations, prix, facturation).
+  propertyType?: string | null;
+  ownershipType?: OwnershipType | null;
+  transactionType?: TransactionType | null;
+  missionType?: MissionType | null;
+  surfaceArea?: number | string | null;
+  roomCount?: number | null;
+  constructionYear?: number | null;
+  hasGas?: boolean;
+  hasElectricity?: boolean;
+  // Réservés au staff (présents si `canEdit` et backend à jour).
+  organizationId?: string;
+  /** Défini (true/false) dès que le backend sait éditer prestations et prix. */
+  originalPriceTtcIsManual?: boolean;
+  salesPersonId?: string | null;
+  salesPersonName?: string | null;
+  billingDifferent?: boolean;
+  billingIsCompany?: boolean;
+  billingCompanyName?: string | null;
+  billingFirstName?: string | null;
+  billingLastName?: string | null;
+  billingEmail?: string | null;
+  billingPhone?: string | null;
+  billingAddress?: string | null;
+  billingPostalCode?: string | null;
+  billingCity?: string | null;
+  billingSiret?: string | null;
+  billingVatNumber?: string | null;
   /** true si l'utilisateur (staff de l'org) peut modifier le dossier. */
   canEdit?: boolean;
   quotes: FolderQuoteSummary[];
@@ -184,18 +233,126 @@ export type FolderUpdatePayload = {
   notes?: string | null;
   clientComments?: string | null;
   status?: EditableFolderStatus;
+  propertyType?: string;
+  ownershipType?: OwnershipType | null;
+  transactionType?: TransactionType;
+  missionType?: MissionType;
+  surfaceArea?: number | null;
+  roomCount?: number | null;
+  constructionYear?: number | null;
+  hasGas?: boolean;
+  hasElectricity?: boolean;
+  salesPersonId?: string | null;
+  billingDifferent?: boolean;
+  billingIsCompany?: boolean;
+  billingCompanyName?: string | null;
+  billingFirstName?: string | null;
+  billingLastName?: string | null;
+  billingEmail?: string | null;
+  billingPhone?: string | null;
+  billingAddress?: string | null;
+  billingPostalCode?: string | null;
+  billingCity?: string | null;
+  billingSiret?: string | null;
+  billingVatNumber?: string | null;
+  /** Remise en % ; `null` retire la remise. Jamais envoyée avec `finalPriceTtc`. */
+  discountPercent?: number | null;
+  /** Prix final TTC saisi à la main (> 0). */
+  finalPriceTtc?: number;
 };
 
+/** Effet d'un changement de prix sur la facturation du dossier. */
+export type FolderPriceSync = {
+  /** `caseA` / `caseB` : le lien de paiement a été régénéré. */
+  paymentLink: 'none' | 'caseA' | 'caseB';
+  oldAmountTtc: number | null;
+  newAmountTtc: number;
+  alreadyPaidTtc: number | null;
+  remainingToPayTtc: number | null;
+  newPaymentLinkUrl: string | null;
+  /** Une facture déjà émise garde son ancien montant. */
+  issuedInvoiceKept: boolean;
+  supplementaryInvoiceCreated: boolean;
+  stripeError: string | null;
+};
+
+export type FolderMutationResult = {
+  folder: FolderDetail;
+  /** `null` avec un backend antérieur à l'édition des prix. */
+  priceSync: FolderPriceSync | null;
+};
+
+type FolderMutationResponse = FolderDetailResponse & { priceSync?: FolderPriceSync | null };
+
+async function mutateFolder(
+  endpoint: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  body?: unknown,
+): Promise<FolderMutationResult> {
+  const response = await apiRequest<FolderMutationResponse>(endpoint, { method, body });
+  return { folder: response.data, priceSync: response.priceSync ?? null };
+}
+
 /** PATCH partiel : n'envoyer que les champs modifiés. Renvoie le dossier à jour. */
-export async function updateFolder(
+export function updateFolder(
   id: string,
   payload: FolderUpdatePayload,
-): Promise<FolderDetail> {
-  const response = await apiRequest<FolderDetailResponse>(`/api/v1/folders/${id}`, {
-    method: 'PATCH',
-    body: payload,
-  });
+): Promise<FolderMutationResult> {
+  return mutateFolder(`/api/v1/folders/${id}`, 'PATCH', payload);
+}
+
+// ==========================================
+// Prestations & prix (staff)
+// ==========================================
+
+export type FolderProduct = {
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  categoryName: string | null;
+  pricingType: string;
+  /** `null` pour une prestation tarifée par la grille. */
+  priceTtc: number | string | null;
+};
+
+/** Catalogue des prestations ajoutables au dossier. */
+export async function getFolderProducts(folderId: string): Promise<FolderProduct[]> {
+  const response = await apiRequest<{ success: boolean; data: FolderProduct[] }>(
+    `/api/v1/folders/${folderId}/products`,
+  );
   return response.data;
+}
+
+export type NewFolderItem =
+  | { productId: string }
+  | { name: string; unitPriceTtc: number; quantity?: number };
+
+export function addFolderItem(folderId: string, item: NewFolderItem): Promise<FolderMutationResult> {
+  return mutateFolder(`/api/v1/folders/${folderId}/items`, 'POST', item);
+}
+
+export type FolderItemUpdate = {
+  quantity?: number;
+  unitPriceTtc?: number;
+  supplementTtc?: number;
+  supplementLabel?: string | null;
+};
+
+export function updateFolderItem(
+  folderId: string,
+  itemId: string,
+  update: FolderItemUpdate,
+): Promise<FolderMutationResult> {
+  return mutateFolder(`/api/v1/folders/${folderId}/items/${itemId}`, 'PATCH', update);
+}
+
+export function removeFolderItem(folderId: string, itemId: string): Promise<FolderMutationResult> {
+  return mutateFolder(`/api/v1/folders/${folderId}/items/${itemId}`, 'DELETE');
+}
+
+/** Retarifie les prestations selon la grille (après un changement du bien). */
+export function recalculateFolderPrices(folderId: string): Promise<FolderMutationResult> {
+  return mutateFolder(`/api/v1/folders/${folderId}/recalculate-prices`, 'POST');
 }
 
 export async function getFolderFiles(folderId: string): Promise<FolderFile[]> {

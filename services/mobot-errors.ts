@@ -17,6 +17,9 @@ export function mobotErrorMessage(error: unknown): string {
       : `Vous avez posé beaucoup de questions aujourd'hui. Réessayez ${formatResetTime(error.resetAt)}.`;
   }
   if (error.code === 'forbidden') return "Mobot n'est pas disponible pour votre compte.";
+  if (error.code === 'photo_rejected') {
+    return 'Mobot n’a pas pu recevoir cette photo. Essayez avec une autre image.';
+  }
   if (error.code === 'conversation_not_found') return 'Cette conversation est introuvable.';
   return 'Mobot ne répond pas pour le moment. Réessayez dans un instant.';
 }

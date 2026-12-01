@@ -2,6 +2,7 @@ import { Tabs, useRouter, useSegments } from 'expo-router';
 import React, { useEffect, useRef } from 'react';
 
 import { HapticTab } from '@/components/haptic-tab';
+import { CuteBot } from '@/components/mobot/cute-bot';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useOrganization } from '@/contexts/organization-context';
@@ -138,7 +139,7 @@ export default function TabLayout() {
         name="assistant"
         options={{
           title: 'Mobot',
-          tabBarIcon: ({ color }) => <IconSymbol size={26} name="sparkles" color={color} />,
+          tabBarIcon: ({ color }) => <CuteBot size={26} color={color} />,
           href: canUseMobot ? '/assistant' : null,
         }}
       />

@@ -7,16 +7,21 @@ import {
   getMobotConversation,
   type MobotFeedback,
   type MobotMessage,
+  type MobotPhotoSource,
   type MobotToolCall,
+  mobotPhotoSource,
   setMobotFeedback,
 } from '@/services/mobot';
+import { getToken } from '@/services/auth-storage';
 import { mobotErrorMessage } from '@/services/mobot-errors';
+import type { MobotPhoto } from '@/services/mobot-photo';
 
-function fromStoredMessage(message: MobotMessage): ChatEntry {
+function fromStoredMessage(message: MobotMessage, photo: MobotPhotoSource | null): ChatEntry {
   return {
     key: message.id,
     role: message.role,
     content: message.content,
+    photo,
     messageId: message.id,
     sources: message.sources,
     toolCalls: message.toolCalls ?? [],
@@ -26,11 +31,12 @@ function fromStoredMessage(message: MobotMessage): ChatEntry {
   };
 }
 
-function newEntry(role: ChatEntry['role'], content: string): ChatEntry {
+function newEntry(role: ChatEntry['role'], content: string, photo: MobotPhotoSource | null = null): ChatEntry {
   return {
     key: randomUUID(),
     role,
     content,
+    photo,
     messageId: null,
     sources: [],
     toolCalls: [],
@@ -57,9 +63,15 @@ export function useMobotChat(organizationId: string) {
   const updateEntry = (key: string, update: (entry: ChatEntry) => ChatEntry) =>
     setEntries((current) => current.map((entry) => (entry.key === key ? update(entry) : entry)));
 
-  async function ask(question: string) {
+  /**
+   * Résout `false` si la question n'a pas abouti : l'écran restitue alors le
+   * texte et la photo dans la zone de saisie. Une réponse arrêtée à la main
+   * n'est pas un échec.
+   */
+  async function ask(question: string, photo: MobotPhoto | null = null): Promise<boolean> {
     const answer = newEntry('assistant', '');
-    setEntries((current) => [...current, newEntry('user', question), answer]);
+    const asked = newEntry('user', question, photo ? { uri: photo.uri } : null);
+    setEntries((current) => [...current, asked, answer]);
     setIsStreaming(true);
     const controller = new AbortController();
     abortRef.current = controller;
@@ -67,7 +79,7 @@ export function useMobotChat(organizationId: string) {
     try {
       const result = await askMobotStream(
         organizationId,
-        { message: question, conversationId },
+        { message: question, conversationId, photo },
         {
           onToken: (token) => updateEntry(answer.key, (entry) => ({ ...entry, content: entry.content + token })),
           onToolStart: (call) =>
@@ -87,6 +99,7 @@ export function useMobotChat(organizationId: string) {
         sources: result.sources,
         toolCalls: result.toolCalls.length > 0 ? result.toolCalls : entry.toolCalls,
       }));
+      return true;
     } catch (error) {
       const stopped = controller.signal.aborted;
       updateEntry(answer.key, (entry) => ({
@@ -94,6 +107,7 @@ export function useMobotChat(organizationId: string) {
         isStreaming: false,
         errorMessage: stopped ? 'Réponse interrompue.' : mobotErrorMessage(error),
       }));
+      return stopped;
     } finally {
       abortRef.current = null;
       setIsStreaming(false);
@@ -112,9 +126,13 @@ export function useMobotChat(organizationId: string) {
 
   async function openConversation(id: string) {
     stop();
-    const conversation = await getMobotConversation(organizationId, id);
+    const [conversation, token] = await Promise.all([getMobotConversation(organizationId, id), getToken()]);
     setConversationId(conversation.id);
-    setEntries(conversation.messages.map(fromStoredMessage));
+    setEntries(
+      conversation.messages.map((message) =>
+        fromStoredMessage(message, message.hasPhoto ? mobotPhotoSource(organizationId, message.id, token) : null),
+      ),
+    );
   }
 
   async function rate(entry: ChatEntry, feedback: MobotFeedback | null) {

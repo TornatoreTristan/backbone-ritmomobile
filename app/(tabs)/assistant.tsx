@@ -1,5 +1,6 @@
 import { ChatComposer } from '@/components/mobot/chat-composer';
 import { ChatMessage } from '@/components/mobot/chat-message';
+import { CuteBot, MobotAvatar } from '@/components/mobot/cute-bot';
 import { ConversationHistory } from '@/components/mobot/conversation-history';
 import { ScreenHeader } from '@/components/screen-header';
 import { ThemedText } from '@/components/themed-text';
@@ -57,7 +58,7 @@ export default function AssistantScreen() {
           />
         ) : (
           <>
-            <ScreenHeader title="Mobot" />
+            <ScreenHeader title="Mobot" titleAccessory={<MobotBadge />} />
             <View style={styles.center}>
               {status === undefined ? (
                 <ActivityIndicator color={colors.foreground} />
@@ -71,6 +72,15 @@ export default function AssistantScreen() {
         )}
       </SafeAreaView>
     </ThemedView>
+  );
+}
+
+/** Pastille jaune de la mascotte, reprise de l'en-tête de la page web. */
+function MobotBadge() {
+  return (
+    <View style={styles.badge}>
+      <CuteBot size={22} color="#2D342E" animation="blink" />
+    </View>
   );
 }
 
@@ -100,7 +110,7 @@ function EmptyState({ role, onPick }: { role: MobotRole; onPick: (question: stri
   const colors = useColors();
   return (
     <View style={styles.empty}>
-      <IconSymbol size={36} name="sparkles" color={colors.primary} />
+      <MobotAvatar size={56} animation="idle" />
       <ThemedText type="h3" style={styles.centerText}>
         Bonjour, je suis Mobot
       </ThemedText>
@@ -136,6 +146,7 @@ function MobotChat({ organizationId, role }: { organizationId: string; role: Mob
   const header = (
     <ScreenHeader
       title="Mobot"
+      titleAccessory={<MobotBadge />}
       trailing={
         <HeaderActions
           isHistoryOpen={isHistoryOpen}
@@ -193,9 +204,17 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   centerText: { textAlign: 'center' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 18 },
-  messages: { gap: 12, padding: 16, flexGrow: 1 },
+  badge: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F2D249',
+  },
+  messages: { gap: 20, padding: 16, flexGrow: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 24 },
-  examples: { alignSelf: 'stretch', gap: 8, marginTop: 8 },
+  examples: { alignSelf: 'stretch', gap: 8, marginTop: 12 },
   example: { borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: 14, paddingVertical: 12 },
   exampleText: { fontSize: 15 },
 });

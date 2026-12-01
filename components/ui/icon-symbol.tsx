@@ -42,6 +42,17 @@ const MAPPING = {
   'hand.thumbsup.fill': 'thumb-up',
   'hand.thumbsdown': 'thumb-down-off-alt',
   'hand.thumbsdown.fill': 'thumb-down',
+  camera: 'photo-camera',
+  photo: 'add-photo-alternate',
+  xmark: 'close',
+  checkmark: 'check',
+  'exclamationmark.circle': 'error-outline',
+  'doc.text': 'description',
+  plus: 'add',
+  minus: 'remove',
+  percent: 'percent',
+  eurosign: 'euro',
+  'arrow.triangle.2.circlepath': 'autorenew',
 } as const satisfies IconMapping;
 
 /**

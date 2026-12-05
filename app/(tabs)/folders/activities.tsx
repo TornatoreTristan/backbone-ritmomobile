@@ -400,6 +400,13 @@ function EmailCard({ email }: { email: FolderEmail }) {
   );
 }
 
+/** Certains événements (création, statut, modification) arrivent sans description. */
+function timelineFallback(eventType: string): string {
+  if (eventType === 'folder_created') return 'Dossier créé';
+  if (eventType === 'folder_status_changed') return 'Statut du dossier modifié';
+  return 'Dossier modifié';
+}
+
 function TimelineRow({ entry, isLast }: { entry: FolderTimelineEntry; isLast: boolean }) {
   const colors = useColors();
   const meta = [formatRelative(entry.createdAt), entry.author?.name].filter(Boolean).join(' · ');
@@ -411,7 +418,7 @@ function TimelineRow({ entry, isLast }: { entry: FolderTimelineEntry; isLast: bo
         {!isLast ? <View style={[styles.tlLine, { backgroundColor: colors.border }]} /> : null}
       </View>
       <View style={[styles.tlContent, isLast && styles.tlContentLast]}>
-        <RichText text={entry.description} style={styles.tlText} />
+        <RichText text={entry.description || timelineFallback(entry.eventType)} style={styles.tlText} />
         {meta ? (
           <ThemedText type="caption" tone="mutedForeground">
             {meta}

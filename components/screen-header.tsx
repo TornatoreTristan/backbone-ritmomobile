@@ -13,6 +13,8 @@ interface ScreenHeaderProps {
   eyebrow?: string;
   /** Slot rendered on the right of the top bar (e.g. + button). */
   trailing?: React.ReactNode;
+  /** Slot rendered just before the title (e.g. the Mobot badge). */
+  titleAccessory?: React.ReactNode;
 }
 
 function getInitials(fullName: string | null | undefined): string {
@@ -22,7 +24,7 @@ function getInitials(fullName: string | null | undefined): string {
   return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
 }
 
-export function ScreenHeader({ title, eyebrow, trailing }: ScreenHeaderProps) {
+export function ScreenHeader({ title, eyebrow, trailing, titleAccessory }: ScreenHeaderProps) {
   const { user } = useAuth();
   const { currentOrganization, isLoading } = useOrganization();
   const colors = useColors();
@@ -116,9 +118,12 @@ export function ScreenHeader({ title, eyebrow, trailing }: ScreenHeaderProps) {
             {eyebrow}
           </ThemedText>
         ) : null}
-        <ThemedText type="title" style={styles.title}>
-          {title}
-        </ThemedText>
+        <View style={styles.titleRow}>
+          {titleAccessory}
+          <ThemedText type="title" style={styles.title}>
+            {title}
+          </ThemedText>
+        </View>
       </View>
     </View>
   );
@@ -195,5 +200,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 1.2,
   },
-  title: {},
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  title: { flexShrink: 1 },
 });

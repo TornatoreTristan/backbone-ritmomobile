@@ -1,4 +1,5 @@
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useColors } from '@/hooks/use-theme-color';
 import type { MobotToolCall } from '@/services/mobot';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -24,10 +25,10 @@ const UNKNOWN_TOOL = { running: 'Mobot consulte Backbone…', done: 'Backbone co
 export function toolCallLabel(call: MobotToolCall): string {
   const labels = TOOL_LABELS[call.name] ?? UNKNOWN_TOOL;
   if (call.status === 'running') return labels.running;
-  if (call.status !== 'success') return `${labels.done} — indisponible`;
+  if (call.status !== 'success') return `${labels.done} · consultation impossible`;
   if (call.resultCount === undefined) return labels.done;
-  if (call.resultCount === 0) return `${labels.done} — aucun résultat`;
-  return `${labels.done} — ${call.resultCount} résultat${call.resultCount > 1 ? 's' : ''}`;
+  if (call.resultCount === 0) return `${labels.done} · aucun résultat`;
+  return `${labels.done} · ${call.resultCount} résultat${call.resultCount > 1 ? 's' : ''}`;
 }
 
 export function ToolCallList({ calls }: { calls: MobotToolCall[] }) {
@@ -38,17 +39,20 @@ export function ToolCallList({ calls }: { calls: MobotToolCall[] }) {
     <View style={styles.list}>
       {calls.map((call) => (
         <View key={call.id} style={styles.row}>
-          {call.status === 'running' ? (
-            <ActivityIndicator size="small" color={colors.mutedForeground} />
-          ) : (
-            <View
-              style={[
-                styles.dot,
-                { backgroundColor: call.status === 'success' ? colors.success : colors.warning },
-              ]}
-            />
-          )}
-          <ThemedText type="caption">{toolCallLabel(call)}</ThemedText>
+          <View style={styles.icon}>
+            {call.status === 'running' ? (
+              <ActivityIndicator size="small" color={colors.mutedForeground} style={styles.spinner} />
+            ) : (
+              <IconSymbol
+                size={14}
+                name={call.status === 'success' ? 'checkmark' : 'exclamationmark.circle'}
+                color={colors.mutedForeground}
+              />
+            )}
+          </View>
+          <ThemedText type="caption" style={styles.label}>
+            {toolCallLabel(call)}
+          </ThemedText>
         </View>
       ))}
     </View>
@@ -56,7 +60,9 @@ export function ToolCallList({ calls }: { calls: MobotToolCall[] }) {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 4, marginBottom: 6 },
+  list: { gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dot: { width: 6, height: 6, borderRadius: 3, marginHorizontal: 5 },
+  icon: { width: 14, height: 16, alignItems: 'center', justifyContent: 'center' },
+  spinner: { transform: [{ scale: 0.7 }] },
+  label: { flex: 1 },
 });

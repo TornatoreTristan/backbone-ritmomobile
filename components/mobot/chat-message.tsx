@@ -1,10 +1,13 @@
+import { MobotAvatar } from '@/components/mobot/cute-bot';
 import { MarkdownText } from '@/components/mobot/markdown-text';
+import { MessagePhoto } from '@/components/mobot/message-photo';
+import { ThinkingIndicator } from '@/components/mobot/thinking-indicator';
 import { ToolCallList } from '@/components/mobot/tool-call-list';
 import { ThemedText } from '@/components/themed-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Radius } from '@/constants/theme';
 import { useColors } from '@/hooks/use-theme-color';
-import type { MobotFeedback, MobotSource, MobotToolCall } from '@/services/mobot';
+import type { MobotFeedback, MobotPhotoSource, MobotSource, MobotToolCall } from '@/services/mobot';
 import { isTrustedMobotLink } from '@/services/mobot-markdown';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
@@ -12,6 +15,8 @@ export type ChatEntry = {
   key: string;
   role: 'user' | 'assistant';
   content: string;
+  /** Photo jointe à une question. */
+  photo: MobotPhotoSource | null;
   messageId: string | null;
   sources: MobotSource[];
   toolCalls: MobotToolCall[];
@@ -25,27 +30,36 @@ type ChatMessageProps = {
   onFeedback: (entry: ChatEntry, feedback: MobotFeedback | null) => void;
 };
 
-function SourceList({ sources }: { sources: MobotSource[] }) {
+function SourceChip({ source }: { source: MobotSource }) {
   const colors = useColors();
+  const url = source.url && isTrustedMobotLink(source.url) ? source.url : null;
+  const chip = (
+    <View style={[styles.sourceChip, { borderColor: colors.border, backgroundColor: colors.background }]}>
+      <IconSymbol size={13} name="doc.text" color={url ? colors.primary : colors.mutedForeground} />
+      <ThemedText type="caption" tone="foreground" numberOfLines={1} style={styles.sourceTitle}>
+        {source.title}
+      </ThemedText>
+      {source.page ? <ThemedText type="caption">p. {source.page}</ThemedText> : null}
+    </View>
+  );
+  if (!url) return chip;
+  return (
+    <Pressable onPress={() => Linking.openURL(url)} accessibilityRole="link" accessibilityLabel={source.title}>
+      {chip}
+    </Pressable>
+  );
+}
+
+function SourceList({ sources }: { sources: MobotSource[] }) {
   if (sources.length === 0) return null;
   return (
     <View style={styles.sources}>
-      <ThemedText type="label" tone="mutedForeground">
-        SOURCES
-      </ThemedText>
-      {sources.map((source, index) => {
-        const label = source.page ? `${source.title} — p. ${source.page}` : source.title;
-        const url = source.url && isTrustedMobotLink(source.url) ? source.url : null;
-        return (
-          <ThemedText
-            key={`${source.title}-${index}`}
-            type="caption"
-            style={url ? [styles.sourceLink, { color: colors.primary }] : undefined}
-            onPress={url ? () => Linking.openURL(url) : undefined}>
-            {label}
-          </ThemedText>
-        );
-      })}
+      <ThemedText type="label">Sources</ThemedText>
+      <View style={styles.sourceChips}>
+        {sources.map((source, index) => (
+          <SourceChip key={`${source.title}-${index}`} source={source} />
+        ))}
+      </View>
     </View>
   );
 }
@@ -82,58 +96,66 @@ function FeedbackButtons({ entry, onFeedback }: ChatMessageProps) {
   );
 }
 
-export function ChatMessage({ entry, onFeedback }: ChatMessageProps) {
+function UserMessage({ entry }: { entry: ChatEntry }) {
   const colors = useColors();
+  return (
+    <View style={styles.user}>
+      {entry.photo ? <MessagePhoto source={entry.photo} /> : null}
+      {entry.content ? (
+        <View style={[styles.userBubble, { backgroundColor: colors.primary }]}>
+          <ThemedText style={[styles.userText, { color: colors.primaryForeground }]}>{entry.content}</ThemedText>
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
-  if (entry.role === 'user') {
-    return (
-      <View style={[styles.userBubble, { backgroundColor: colors.primary }]}>
-        <ThemedText style={[styles.userText, { color: colors.primaryForeground }]}>
-          {entry.content}
-        </ThemedText>
-      </View>
-    );
-  }
+export function ChatMessage({ entry, onFeedback }: ChatMessageProps) {
+  if (entry.role === 'user') return <UserMessage entry={entry} />;
+
+  // Rien d'écrit ni de consulté pour l'instant : Mobot réfléchit.
+  if (entry.isStreaming && !entry.content && entry.toolCalls.length === 0) return <ThinkingIndicator />;
 
   const showFeedback = !entry.isStreaming && entry.messageId !== null && !entry.errorMessage;
 
   return (
-    <View style={[styles.assistantBubble, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <ToolCallList calls={entry.toolCalls} />
-      {entry.content ? (
-        <MarkdownText markdown={entry.isStreaming ? `${entry.content} ▍` : entry.content} />
-      ) : entry.isStreaming && entry.toolCalls.length === 0 ? (
-        <ThemedText type="muted">Mobot réfléchit…</ThemedText>
-      ) : null}
-      {entry.errorMessage ? (
-        <ThemedText tone="destructive" style={styles.error}>
-          {entry.errorMessage}
-        </ThemedText>
-      ) : null}
-      <SourceList sources={entry.sources} />
-      {showFeedback ? <FeedbackButtons entry={entry} onFeedback={onFeedback} /> : null}
+    <View style={styles.assistant}>
+      <MobotAvatar animation={entry.isStreaming ? 'thinking' : 'none'} />
+      <View style={styles.assistantBody}>
+        <ToolCallList calls={entry.toolCalls} />
+        {entry.content ? (
+          <MarkdownText markdown={entry.isStreaming ? `${entry.content} ▍` : entry.content} />
+        ) : null}
+        {entry.errorMessage ? <ThemedText tone="destructive">{entry.errorMessage}</ThemedText> : null}
+        <SourceList sources={entry.sources} />
+        {showFeedback ? <FeedbackButtons entry={entry} onFeedback={onFeedback} /> : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  user: { alignItems: 'flex-end', gap: 8 },
   userBubble: {
-    alignSelf: 'flex-end',
     maxWidth: '85%',
-    borderRadius: Radius.xl,
+    borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   userText: { fontSize: 15, lineHeight: 21 },
-  assistantBubble: {
-    alignSelf: 'stretch',
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: 14,
+  assistant: { flexDirection: 'row', gap: 12 },
+  assistantBody: { flex: 1, minWidth: 0, paddingTop: 5, gap: 8 },
+  sources: { gap: 6, marginTop: 4 },
+  sourceChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  sourceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
+    borderWidth: 1,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
-  error: { marginTop: 4 },
-  sources: { gap: 4, marginTop: 8 },
-  sourceLink: { textDecorationLine: 'underline' },
-  feedback: { flexDirection: 'row', gap: 18, marginTop: 8 },
+  sourceTitle: { maxWidth: 220 },
+  feedback: { flexDirection: 'row', gap: 18, marginTop: 2 },
 });

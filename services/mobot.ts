@@ -1,8 +1,10 @@
+import { randomUUID } from 'expo-crypto';
 import { fetch as streamingFetch } from 'expo/fetch';
 
 import { API_URL } from '@/constants/api';
 import { ApiError, apiRequest, notifyUnauthorized } from '@/services/api';
 import { getToken } from '@/services/auth-storage';
+import { buildAskMultipart, type MobotPhoto } from '@/services/mobot-photo';
 import { createSseParser } from '@/services/mobot-sse';
 
 export type MobotRole = 'admin' | 'member' | 'viewer' | 'sales' | 'technician' | 'none';
@@ -30,8 +32,13 @@ export type MobotMessage = {
   sources: MobotSource[];
   feedback: MobotFeedback | null;
   toolCalls: MobotToolCall[];
+  /** Question accompagnée d'une photo, à charger via `mobotPhotoSource`. */
+  hasPhoto?: boolean;
   createdAt: string;
 };
+
+/** Source d'image pour `expo-image` : fichier local ou photo protégée du serveur. */
+export type MobotPhotoSource = { uri: string; headers?: Record<string, string> };
 
 export type MobotConversation = MobotConversationSummary & { messages: MobotMessage[] };
 
@@ -47,6 +54,7 @@ export type MobotStreamErrorCode =
   | 'quota_exceeded'
   | 'conversation_not_found'
   | 'assistant_unavailable'
+  | 'photo_rejected'
   | 'network';
 
 export class MobotStreamError extends Error {
@@ -119,6 +127,40 @@ export async function setMobotFeedback(
   });
 }
 
+export function mobotPhotoSource(
+  organizationId: string,
+  messageId: string,
+  token: string | null,
+): MobotPhotoSource {
+  return {
+    uri: `${API_URL}${basePath(organizationId)}/messages/${messageId}/photo`,
+    ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+  };
+}
+
+export type MobotQuestion = { message: string; conversationId: string; photo?: MobotPhoto | null };
+
+/** JSON pour une question seule, multipart dès qu'une photo l'accompagne. */
+function buildAskBody(input: MobotQuestion): { contentType: string; body: string | Uint8Array<ArrayBuffer> } {
+  if (!input.photo) {
+    return {
+      contentType: 'application/json',
+      body: JSON.stringify({ message: input.message, conversationId: input.conversationId }),
+    };
+  }
+  const boundary = `----mobot${randomUUID().replace(/-/g, '')}`;
+  return {
+    contentType: `multipart/form-data; boundary=${boundary}`,
+    body: buildAskMultipart({ ...input, photo: input.photo }, boundary),
+  };
+}
+
+function refusalCode(status: number, hasPhoto: boolean): MobotStreamErrorCode {
+  if (status === 403) return 'forbidden';
+  if (hasPhoto && (status === 413 || status === 422)) return 'photo_rejected';
+  return 'assistant_unavailable';
+}
+
 function handleStreamEvent(
   event: string,
   data: unknown,
@@ -145,20 +187,21 @@ function handleStreamEvent(
  */
 export async function askMobotStream(
   organizationId: string,
-  input: { message: string; conversationId: string },
+  input: MobotQuestion,
   callbacks: MobotStreamCallbacks,
   signal?: AbortSignal,
 ): Promise<MobotAnswer> {
   const token = await getToken();
+  const { contentType, body } = buildAskBody(input);
   const response = await streamingFetch(`${API_URL}${basePath(organizationId)}/ask/stream`, {
     method: 'POST',
     headers: {
       Accept: 'text/event-stream',
-      'Content-Type': 'application/json',
+      'Content-Type': contentType,
       'Accept-Language': 'fr',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify(input),
+    body,
     signal,
   });
 
@@ -166,7 +209,7 @@ export async function askMobotStream(
   // n'affichait qu'un « Mobot ne répond pas » au lieu de renvoyer à la connexion.
   if (response.status === 401) notifyUnauthorized();
   if (!response.ok || !response.body) {
-    throw new MobotStreamError(response.status === 403 ? 'forbidden' : 'assistant_unavailable');
+    throw new MobotStreamError(refusalCode(response.status, Boolean(input.photo)));
   }
 
   const result: { answer: MobotAnswer | null; error: MobotStreamError | null } = {

@@ -71,7 +71,8 @@ export async function getFolderEmails(folderId: string): Promise<FolderEmail[]> 
 export type FolderTimelineEntry = {
   id: string;
   eventType: string;
-  description: string;
+  /** Absente pour certains événements (ex. modification de prestation). */
+  description: string | null;
   createdAt: string;
   author: { id: string; name: string | null; avatarUrl: string | null } | null;
 };

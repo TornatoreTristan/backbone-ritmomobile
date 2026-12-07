@@ -43,6 +43,7 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { usePartnerBack } from '@/hooks/use-partner-back';
 import { useState } from 'react';
 import {
   ActionSheetIOS,
@@ -338,9 +339,12 @@ function describeLoadError(err: unknown): string {
 }
 
 export default function FolderDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  // Ouvert depuis une fiche partenaire : le retour y ramène, pas à l'accueil.
+  const backToPartner = usePartnerBack(from);
   const colors = useColors();
   const router = useRouter();
+  const goBack = backToPartner ?? (() => router.back());
   const { isStaff } = useOrganization();
 
   // Clé = id du dossier. L'écran reste monté d'un dossier à l'autre (il vit dans
@@ -421,7 +425,7 @@ export default function FolderDetailScreen() {
     return (
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea} edges={['top']}>
-          <BackBar onBack={() => router.back()} />
+          <BackBar onBack={goBack} />
           <View style={styles.center}>
             <ActivityIndicator size="large" color={colors.foreground} />
           </View>
@@ -434,7 +438,7 @@ export default function FolderDetailScreen() {
     return (
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea} edges={['top']}>
-          <BackBar onBack={() => router.back()} />
+          <BackBar onBack={goBack} />
           <View style={styles.center}>
             <ThemedText tone="destructive" style={styles.errorText}>
               {error ?? 'Dossier introuvable.'}
@@ -444,7 +448,7 @@ export default function FolderDetailScreen() {
                 Réessayer
               </Button>
             ) : null}
-            <Button variant="outline" size="sm" onPress={() => router.back()} style={{ marginTop: 12 }}>
+            <Button variant="outline" size="sm" onPress={goBack} style={{ marginTop: 12 }}>
               Retour
             </Button>
           </View>
@@ -467,7 +471,7 @@ export default function FolderDetailScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <BackBar
-          onBack={() => router.back()}
+          onBack={goBack}
           onEdit={
             canEdit
               ? () => router.push({ pathname: '/folder-edit/[id]', params: { id: folder.id } })

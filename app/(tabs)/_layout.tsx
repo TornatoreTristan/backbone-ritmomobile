@@ -47,6 +47,7 @@ export default function TabLayout() {
     const technicianOnly = section === 'planning' || section === 'interventions';
     const partnerOnly = section === 'invoices' || section === 'networks' || section === 'advisor';
     const forbidden =
+      (section === 'partners' && !isStaff) ||
       (technicianOnly && !isTechnician) ||
       (partnerOnly && !isPartnerLike) ||
       (section === 'assistant' && isMobotResolved && !canUseMobot);
@@ -60,6 +61,7 @@ export default function TabLayout() {
     section,
     isDetail,
     isTechnician,
+    isStaff,
     isPartnerLike,
     canUseMobot,
     isMobotResolved,
@@ -136,6 +138,14 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="partners/index"
+        options={{
+          title: 'Partenaires',
+          tabBarIcon: ({ color }) => <IconSymbol size={26} name="person.2.fill" color={color} />,
+          href: isStaff ? '/partners' : null,
+        }}
+      />
+      <Tabs.Screen
         name="assistant"
         options={{
           title: 'Mobot',
@@ -151,6 +161,9 @@ export default function TabLayout() {
         name="folders/activities"
         options={{ href: null }}
       />
+      <Tabs.Screen name="partners/[id]" options={{ href: null }} />
+      <Tabs.Screen name="partners/network/[id]" options={{ href: null }} />
+      <Tabs.Screen name="partners/agency/[id]" options={{ href: null }} />
       <Tabs.Screen
         name="interventions/[id]"
         options={{ href: null }}
